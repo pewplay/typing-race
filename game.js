@@ -1,1118 +1,719 @@
-/*
- * Typing Race
- * A responsive rebuild of "Eat My Dust!" by Junsik Shim and Juhyun Choi (artwork by wabie),
- * made for js13kGames 2019. MIT License - see LICENSE.
- *
- * Type the story as fast and as accurately as you can: every correct letter pushes your runner
- * forward. On your first run of a story you race a bot; after that you race the "ghosts" of your
- * own best runs, which are replayed keystroke by keystroke.
- *
- * Plain script (no modules), so the game also works when opened straight from disk.
- */
+/* Typing Race by PewPlay — original code, texts, art and sounds.
+   Every correct letter moves your runner; finish the text first.
+   vs Computer (bot + ghost of your best run), 2 players on one keyboard
+   (same text in turn), Online live race with the common PewPlay lobby.
+   Online is real time: pewplay-net.js carries progress, the rival runner
+   is extrapolated by velocity x message age (capped), your own runner
+   moves in the same frame as the keystroke, and the host arbitrates the
+   finish from both elapsed times. */
 (function () {
   'use strict';
 
-  // ------------------------------------------------------------------ constants
-
-  var STORAGE_PREFIX = 'typing-race:';
-
-  var SCENE_H = 324;        // logical height of the track (sky 0..270, grass/dirt strip 270..324)
-  var GROUND_Y = 270;
-  var CHAR_W = 100;
-  var CHAR_H = 100;
-  var STEP = 1000 / 60;     // fixed simulation step (ms)
-
-  var ACTION_CORRECT = 1;
-  var ACTION_INCORRECT = 2;
-  var ACTION_FINISH = 3;
-
-  var MODE_NORMAL = 0;
-  var MODE_SKILL = 1;
-
-  var ACCELERATE_SPEED = 3;
-  var DECELERATE_SPEED = 0.2;
-  var MAX_SPEED = 10;
-  var SKILL_SPEED = 20;
-  var ENERGY_GAIN = 2;
-  var SKILL_FRAMES = 210;   // 3.5 seconds
-  var SKILL_BONUS = 200;    // +1m for each correct letter typed while the skill is active
-  var PX_PER_METER = 200;
-
-  var MAX_SAVED = 10;       // records kept per story
-  var MAX_GHOSTS = 3;       // best records raced against
-
-  var STORIES = [
-    {
-      id: 'the-hare-and-the-tortoise',
-      title: 'The Hare and the Tortoise',
-      text: 'Once, a hare saw a tortoise walking slowly with a heavy shell on his back. The hare was very proud of himself, and he asked the tortoise, "Shall we have a race?" The tortoise agreed. They started the race. The hare ran very fast, but the tortoise walked very slowly. The proud hare rested under a tree and soon fell asleep. But the tortoise kept walking, slowly and steadily, and reached the goal. At last, the tortoise won the race.'
-    },
-    {
-      id: 'the-sick-lion',
-      title: 'The Sick Lion',
-      text: 'A lion, unable from old age and infirmities to provide himself with food by force, resolved to do so by artifice. He returned to his den, and lying down there, pretended to be sick, taking care that his sickness should be publicly known. The beasts expressed their sorrow, and came one by one to his den, where the lion devoured them. After many of the beasts had thus disappeared, the fox discovered the trick and presenting himself to the lion, stood on the outside of the cave, at a respectful distance, and asked him how he was. "I am very middling," replied the lion, "but why do you stand without? Pray enter within to talk with me." "No, thank you," said the fox. "I notice that there are many prints of feet entering your cave, but I see no trace of any returning."'
-    },
-    {
-      id: 'the-shepherds-boy-and-the-wolf',
-      title: "The Shepherd's Boy and the Wolf",
-      text: 'A shepherd boy, who watched a flock of sheep near a village, brought out the villagers three or four times by crying out, "Wolf! Wolf!" and when his neighbors came to help him, laughed at them for their pains. The wolf, however, did truly come at last. The shepherd boy, now really alarmed, shouted in an agony of terror: "Pray, do come and help me; the wolf is killing the sheep!" But no one paid any heed to his cries, nor rendered any assistance. The wolf, having no cause of fear, at his leisure destroyed the whole flock.'
-    }
+  /* ---------- original passages (written for PewPlay) ---------- */
+  var PASSAGES = [
+    [ /* Short */
+      "The lighthouse keeper woke before dawn and wound the great lamp. Below the rocks, the little ferry blinked twice, glad to see the light still turning over the quiet water.",
+      "Marta baked twelve plum tarts for the village fair, then hid one behind the flour tin. By noon the judges had eaten eleven, and the twelfth was the best secret in town.",
+      "When the rain stopped, the cat shook its paws and marched to the garden gate. It had waited all morning for one dry minute, and it was not going to waste it."
+    ],
+    [ /* Classic */
+      "Old Tomas kept a notebook of every train that passed the valley, writing the hour, the weather, and how many windows were lit. One spring evening a small green train rolled by with no windows at all, only a driver waving a yellow flag. Tomas wrote it down twice, underlined it, and smiled for a week.",
+      "The robot baker measured flour by the gram and sugar by the sigh, because the recipe card had faded years ago. Every morning the village queued for warm rolls, and every morning the robot asked the same question: a little more cinnamon today? The answer, happily, was always yes.",
+      "Nina found a brass key under the third step of the library stairs. It opened nothing she could find, so she carried it for luck through her exams, her first job, and one very long train ride. Years later, visiting the old library, she slipped it back under the step for the next lucky stranger."
+    ],
+    [ /* Marathon */
+      "The night market opened when the harbor bell rang nine times. Lanterns rose over the stalls like slow orange moons, and the air filled with ginger, grilled corn, and the sweet smoke of caramel. Rosa sold maps she drew herself, each one showing a shortcut that only worked on Tuesdays. A sailor bought the map to the quiet beach, a grandmother bought the map to her own childhood street, and a small boy traded three marbles for a map that led, he was quite sure, to the exact spot where the moon kept its spare light. Rosa marked the place with a silver star and told him to walk softly, because even the moon is shy. He promised he would, and bought a second map just in case the first one got wet.",
+      "Professor Lark studied clouds the way other people study faces. She could tell a shy cloud from a boastful one, and she kept a shelf of jars labeled with the weather of famous days: the storm that saved the orchard, the fog that hid the parade, the first snow that ever fell on the school roof. When the town council asked her to predict the festival weather, she climbed the water tower at dawn, watched the sky for an hour, and came down grinning. Bring umbrellas, she said, and also bring dancing shoes, because the rain will arrive exactly when the music does, and everyone will pretend they planned it. She was right, as usual, and the festival is still called the Lark Dance.",
+      "The little submarine carried mail between the islands, because the ferry was slow and the gulls were unreliable. Captain Ivo loaded letters, birthday cakes, and one very patient goat, then sank beneath the waves with a cheerful toot of the horn. Through the round window the passengers watched gardens of kelp sway like green curtains, and schools of silver fish turn all at once, as if someone had whispered a secret. At every island the hatch popped open to cheers, the mail changed hands, and the goat inspected the harbor with great seriousness. By sunset the submarine came home with empty sacks, full stories, and just enough battery left to blink its lights at the lighthouse, twice, the way friends do."
+    ]
   ];
+  var LEN_NAMES = ['Short', 'Classic', 'Marathon'];
+  var LEN_MULT = [1, 1, 1.5];
+  var BOT_WPM = [24, 43, 65]; /* nominal; space pauses + stalls bring it to ~20/36/55 effective */
+  var BOT_STALL = [0.030, 0.015, 0.006];
+  var LEVEL_NAMES = ['Easy', 'Normal', 'Hard'];
 
-  STORIES.forEach(function (s) {
-    s.text = s.text.replace(/\s+/g, ' ').trim();
-  });
+  /* ---------- storage ---------- */
+  var store = {};
+  try { store = JSON.parse(localStorage.getItem('typing-race:') || '{}') || {}; } catch (e) { store = {}; }
+  function save() { try { localStorage.setItem('typing-race:', JSON.stringify(store)); } catch (e) {} }
+  var level = store.level == null ? 1 : store.level | 0;
+  var lenIdx = store.len == null ? 1 : store.len | 0;
+  var muted = !!store.muted;
+  if (level < 0 || level > 2) level = 1;
+  if (lenIdx < 0 || lenIdx > 2) lenIdx = 1;
 
-  // ------------------------------------------------------------------ helpers
+  /* ---------- dom ---------- */
+  function $(id) { return document.getElementById(id); }
+  var hud = $('hud'), stage = $('stage'), startScr = $('start'), overlay = $('overlay');
+  var hudMode = $('hud-mode'), hudWpm = $('hud-wpm'), hudAcc = $('hud-acc'), hudStreak = $('hud-streak'), pingEl = $('ping');
+  var textEl = $('text'), typebox = $('typebox'), resultEl = $('result'), hintEl = $('hint');
+  var runnerYou = $('runner-you'), runnerRival = $('runner-rival'), ghostEl = $('ghost');
+  var nameYou = $('name-you'), nameRival = $('name-rival'), countdownEl = $('countdown');
+  var ovTitle = $('ov-title'), ovName = $('ov-name'), ovText = $('ov-text');
+  var ovPrimary = $('ov-primary'), ovSecondary = $('ov-secondary');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  var $ = function (id) { return document.getElementById(id); };
-  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
-  var rnd = Math.random;
-  var formatMeters = function (d) { return d.toFixed(2) + 'm'; };
-  var ordinal = function (n) {
-    var s = ['th', 'st', 'nd', 'rd'];
-    var v = n % 100;
-    return n + (s[(v - 20) % 10] || s[v] || s[0]);
-  };
-
-  // ------------------------------------------------------------------ storage (records = ghosts)
-
-  var storage = {
-    get: function (key) {
-      try { return window.localStorage.getItem(STORAGE_PREFIX + key); } catch (e) { return null; }
-    },
-    set: function (key, value) {
-      try { window.localStorage.setItem(STORAGE_PREFIX + key, value); } catch (e) { /* storage unavailable */ }
-    }
-  };
-
-  // A record: { d: final distance in meters, n: ISO date, l: [frameDiff, action, frameDiff, action, ...] }
-  function loadRecords(storyId) {
-    var raw = storage.get('records:' + storyId);
-    if (!raw) return [];
+  /* ---------- sound (WebAudio, from code) ---------- */
+  var AC = null;
+  function beep(freq, dur, type, vol, when) {
+    if (muted) return;
     try {
-      var list = JSON.parse(raw);
-      return Array.isArray(list) ? list.filter(function (r) { return r && Array.isArray(r.l) && typeof r.d === 'number'; }) : [];
-    } catch (e) {
-      return [];
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') AC.resume();
+      var t = AC.currentTime + (when || 0);
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.05, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(AC.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) {}
+  }
+  function sndKey(streak) { beep(520 + Math.min(streak, 40) * 9, 0.05, 'triangle', 0.028); }
+  function sndErr() { beep(150, 0.13, 'sawtooth', 0.045); }
+  function sndStar() { [880, 1174, 1568].forEach(function (f, i) { beep(f, 0.14, 'sine', 0.05, i * 0.07); }); }
+  function sndCount(go) { beep(go ? 990 : 440, go ? 0.3 : 0.12, 'sine', 0.06); }
+  function sndEnd(win) {
+    (win ? [659, 880, 1174] : [392, 330, 262]).forEach(function (f, i) { beep(f, 0.22, 'triangle', 0.055, i * 0.13); });
+  }
+
+  /* ---------- race state ---------- */
+  var R = null;          /* current race */
+  var room = null, net = null;
+  var overlayAction = null;   /* what the primary button does */
+
+  function passageId(l, i) { return l + '-' + i; }
+  function pickPassage(l, avoid) {
+    var n = PASSAGES[l].length, i = Math.floor(Math.random() * n);
+    if (n > 1 && i === avoid) i = (i + 1) % n;
+    return i;
+  }
+  function fmtTime(ms) {
+    if (ms == null || !isFinite(ms)) return '–';
+    var s = ms / 1000;
+    return s >= 60 ? Math.floor(s / 60) + ':' + ('0' + Math.floor(s % 60)).slice(-2) + '.' + Math.floor((s % 1) * 10)
+                   : s.toFixed(1) + 's';
+  }
+  function elapsed() {
+    if (!R) return 0;
+    if (R.phase === 'run') return performance.now() - R.startAt - R.pausedTotal;
+    return R.frozen || 0;
+  }
+  function wpmOf(chars, ms) { return ms > 1000 && chars >= 5 ? (chars / 5) / (ms / 60000) : 0; }
+  function accOf(r) { return r.keys ? (r.keys - r.errors) / r.keys : 1; }
+
+  function buildText() {
+    textEl.innerHTML = '';
+    R.spans = [];
+    for (var i = 0; i < R.text.length; i++) {
+      var s = document.createElement('span');
+      s.className = 'ch';
+      s.textContent = R.text[i];
+      textEl.appendChild(s);
+      R.spans.push(s);
+    }
+    markCurrent();
+  }
+  function markCurrent() {
+    for (var i = 0; i < R.spans.length; i++) {
+      R.spans[i].className = 'ch' + (i < R.pos ? ' done' : i === R.pos ? ' cur' : '');
+    }
+    var cur = R.spans[R.pos];
+    if (cur && textEl.scrollHeight > textEl.clientHeight) {
+      textEl.scrollTop = Math.max(0, cur.offsetTop - textEl.clientHeight / 2);
     }
   }
-
-  function saveRecord(storyId, record) {
-    var list = loadRecords(storyId);
-    list.push(record);
-    list.sort(function (a, b) { return b.d - a.d; });
-    storage.set('records:' + storyId, JSON.stringify(list.slice(0, MAX_SAVED)));
+  function laneX(chars) {
+    var lane = runnerYou.parentElement;
+    var w = lane.clientWidth - 68; /* 34px margins each side */
+    return 34 + w * Math.max(0, Math.min(1, chars / R.text.length));
+  }
+  function drawRunners() {
+    if (!R) return;
+    runnerYou.style.left = laneX(R.pos) + 'px';
+    runnerRival.style.left = laneX(R.rivalShown) + 'px';
+    if (R.ghostSamples) ghostEl.style.left = laneX(R.ghostShown) + 'px';
+  }
+  function updateHud() {
+    if (!R) return;
+    var ms = elapsed();
+    hudWpm.textContent = Math.round(wpmOf(R.pos, ms)) + ' WPM';
+    hudAcc.textContent = Math.round(accOf(R) * 100) + '% accuracy';
+    hudStreak.textContent = 'Streak ' + R.streak + (R.stars ? ' · ★' + R.stars : '');
   }
 
-  // The bot types every letter 100-300ms apart and makes a typo about 1% of the time.
-  function makeBotLog(length) {
-    var list = [0, ACTION_CORRECT];
-    for (var i = 0; i < length - 1; i++) {
-      list.push(6 + Math.floor(rnd() * 12), rnd() * 100 < 1 ? ACTION_INCORRECT : ACTION_CORRECT);
-    }
-    list.push(0, ACTION_FINISH);
-    return { d: -1, l: list, isBot: true };
-  }
-
-  // ------------------------------------------------------------------ assets
-
-  var images = {};
-
-  function loadImages(names) {
-    return Promise.all(names.map(function (name) {
-      return new Promise(function (resolve, reject) {
-        var img = new Image();
-        img.onload = function () { images[name] = img; resolve(); };
-        img.onerror = reject;
-        img.src = 'images/' + name + '.png';
-      });
-    }));
-  }
-
-  // ------------------------------------------------------------------ sprite animation
-
-  // Frame-based animation for the 32x32 runner sheet (images/m.png, 20 frames).
-  function Animation(frames, frameRate) {
-    this.frames = frames;
-    this.frameRate = frameRate;
-    this.f = 0;
-    this.a = 0;
-  }
-  Animation.prototype.update = function () {
-    this.a += 1 / 60;
-    while (this.frameRate > 0 && this.a * this.frameRate >= 1) {
-      this.f = (this.f + 1) % this.frames.length;
-      this.a -= 1 / this.frameRate;
-    }
-  };
-  Animation.prototype.frame = function () { return this.frames[this.f]; };
-
-  function range(a, b) { var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
-
-  function makeRunnerAnimations(runRate) {
-    return {
-      run: new Animation(range(0, 9), runRate || 10),
-      stand: new Animation([3, 8], 3),
-      skill: new Animation(range(10, 19), 15)
+  function newRace(mode, l, idx) {
+    R = {
+      mode: mode, len: l, idx: idx, text: PASSAGES[l][idx],
+      pos: 0, keys: 0, errors: 0, streak: 0, bestStreak: 0, stars: 0,
+      phase: 'count', startAt: 0, pausedTotal: 0, pauseStart: 0, frozen: 0,
+      rivalShown: 0, rivalChars: 0, rivalVel: 0, rivalAt: 0, rivalAge: 0,
+      ghostSamples: null, ghostShown: 0, mySamples: [], lastSample: -1,
+      bot: null, duoTurn: 1, p1: null, milestone: 0, sprintUntil: 0,
+      finSent: false, myFin: null, oppFin: null, resultShown: false,
+      againMe: false, againPeer: false, graceTimer: 0, waitShown: false,
+      velWindow: []
     };
+    buildText();
+    resultEl.textContent = '';
+    runnerYou.classList.remove('sprint');
+    ghostEl.classList.add('hidden');
+    drawRunners(); updateHud();
   }
 
-  function drawRunnerFrame(ctx, frame, x, y, w, h) {
-    ctx.drawImage(images.m, frame * 32, 0, 32, 32, x, y, w || CHAR_W, h || CHAR_H);
+  function showStage(modeLabel, youLabel, rivalLabel) {
+    startScr.classList.add('hidden');
+    overlay.classList.add('hidden');
+    stage.classList.remove('hidden');
+    hud.classList.remove('hidden');
+    hudMode.textContent = modeLabel;
+    nameYou.textContent = youLabel;
+    nameRival.textContent = rivalLabel;
+    pingEl.classList.toggle('hidden', !(R && R.mode === 'online'));
+  }
+  function openMenu() {
+    paused = false;
+    leaveOnline();
+    R = null;
+    stage.classList.add('hidden');
+    hud.classList.add('hidden');
+    overlay.classList.add('hidden');
+    startScr.classList.remove('hidden');
+    updateRecord();
+  }
+  function updateRecord() {
+    var bits = [];
+    if (store.bestWpm) bits.push('Best ' + Math.round(store.bestWpm) + ' WPM');
+    if (store.bestScore) bits.push('best score ' + store.bestScore);
+    if (store.wins) bits.push(store.wins + ' race' + (store.wins === 1 ? '' : 's') + ' won');
+    $('record').textContent = bits.length ? bits.join(' · ') : 'Your records will live here.';
   }
 
-  // ------------------------------------------------------------------ runner physics
-
-  // Shared by the player, the ghosts and the bot, so a replayed run lands on exactly the same distance.
-  function Runner(withAnimations) {
-    this.x = 0;
-    this.dx = 0;
-    this.E = 0;           // energy 0..100
-    this.mode = MODE_NORMAL;
-    this.skillT = 0;
-    this.boost = 0;       // bonus distance still to be covered
-    this.anims = withAnimations ? makeRunnerAnimations() : null;
-    this.anim = this.anims ? this.anims.stand : null;
-    this.onSkillStart = null;
-    this.onSkillEnd = null;
+  function showOverlay(eyebrow, name, text, primaryLabel, action) {
+    ovTitle.textContent = eyebrow;
+    ovName.textContent = name;
+    ovText.textContent = text;
+    ovPrimary.textContent = primaryLabel;
+    ovSecondary.textContent = 'Main menu';
+    overlayAction = action;
+    overlay.classList.remove('hidden');
+    ovPrimary.focus();
   }
-
-  Runner.prototype.play = function (name) {
-    if (this.anims) this.anim = this.anims[name];
-  };
-
-  Runner.prototype.acc = function () {
-    if (this.mode !== MODE_NORMAL) return;
-    this.dx = Math.min(this.dx + ACCELERATE_SPEED, MAX_SPEED);
-    if (this.anims) this.anims.run.frameRate = Math.min(this.dx, 10);
-  };
-
-  Runner.prototype.dec = function () {
-    if (this.mode !== MODE_NORMAL) return;
-    this.dx = Math.max(this.dx - DECELERATE_SPEED, 0);
-    if (this.anims) this.anims.run.frameRate = Math.max(this.dx, 0);
-  };
-
-  Runner.prototype.useSkill = function () {
-    this.mode = MODE_SKILL;
-    this.dx = SKILL_SPEED;
-    this.skillT = SKILL_FRAMES;
-    this.play('skill');
-    if (this.onSkillStart) this.onSkillStart();
-  };
-
-  // A correct letter: gain energy and speed, or a +1m bonus while the skill is active.
-  Runner.prototype.correct = function () {
-    if (this.mode === MODE_SKILL) {
-      this.boost += SKILL_BONUS;
-      return true;
-    }
-    this.E += ENERGY_GAIN;
-    if (this.E >= 100) this.useSkill();
-    this.acc();
-    return false;
-  };
-
-  // A typo empties the energy bar (but cannot stop an active skill).
-  Runner.prototype.typo = function () {
-    if (this.mode !== MODE_NORMAL) return false;
-    var had = this.E > 0;
-    this.E = 0;
-    return had;
-  };
-
-  Runner.prototype.update = function () {
-    this.x += this.dx;
-
-    if (this.boost > 0) {
-      var s = Math.min(this.boost, Math.max(2, this.boost * 0.12));
-      this.x += s;
-      this.boost -= s;
-      if (this.boost < 0.01) this.boost = 0;
-    }
-
-    if (this.mode === MODE_SKILL) {
-      if (--this.skillT <= 0) {
-        this.mode = MODE_NORMAL;
-        this.E = 0;
-        if (this.onSkillEnd) this.onSkillEnd();
-      }
-    } else {
-      this.play(this.dx < 0.2 ? 'stand' : 'run');
-    }
-
-    if (this.anim) this.anim.update();
-  };
-
-  Runner.prototype.isStopped = function () {
-    return this.mode === MODE_NORMAL && this.dx === 0 && this.boost === 0;
-  };
-
-  Runner.prototype.meters = function () {
-    return Math.round(this.x / PX_PER_METER * 100) / 100;
-  };
-
-  // Replays a recorded run.
-  function Replay(log) {
-    this.events = [];
-    var t = 0;
-    for (var i = 0; i + 1 < log.l.length; i += 2) {
-      t += log.l[i];
-      this.events.push({ t: t, a: log.l[i + 1] });
-    }
-    this.i = 0;
-  }
-  Replay.prototype.apply = function (runner, rel) {
-    while (this.i < this.events.length && this.events[this.i].t < rel) {
-      var a = this.events[this.i++].a;
-      if (a === ACTION_CORRECT) runner.correct();
-      else if (a === ACTION_INCORRECT) runner.typo();
-    }
-  };
-  Replay.prototype.done = function () { return this.i >= this.events.length; };
-
-  // Final distance of a recorded run (used to rank against the bot).
-  function simulateDistance(log) {
-    var r = new Runner(false);
-    var rep = new Replay(log);
-    for (var rel = 1; rel < 2e6; rel++) {
-      rep.apply(r, rel);
-      r.dec();
-      r.update();
-      if (rep.done() && r.isStopped()) break;
-    }
-    return r.meters();
-  }
-
-  // ------------------------------------------------------------------ title logo (pixel font)
-
-  var GLYPHS = {
-    T: ['#####', '..#..', '..#..', '..#..', '..#..'],
-    Y: ['#...#', '.#.#.', '..#..', '..#..', '..#..'],
-    P: ['####.', '#...#', '####.', '#....', '#....'],
-    I: ['###', '.#.', '.#.', '.#.', '###'],
-    N: ['#...#', '##..#', '#.#.#', '#..##', '#...#'],
-    G: ['.####', '#....', '#..##', '#...#', '.###.'],
-    R: ['####.', '#...#', '####.', '#..#.', '#...#'],
-    A: ['.###.', '#...#', '#####', '#...#', '#...#'],
-    C: ['.####', '#....', '#....', '#....', '.####'],
-    E: ['#####', '#....', '####.', '#....', '#####'],
-    ' ': ['..', '..', '..', '..', '..']
-  };
-
-  // White letters with a blue drop shadow, like the original logo. 1 canvas pixel = 1 logo pixel.
-  function makePixelText(text, face, shadow) {
-    var w = 1;
-    var i;
-    for (i = 0; i < text.length; i++) w += GLYPHS[text[i]][0].length + (i < text.length - 1 ? 1 : 0);
-    var c = document.createElement('canvas');
-    c.width = w;
-    c.height = 6;
-    var g = c.getContext('2d');
-    [[0, 1, shadow], [1, 0, face]].forEach(function (pass) {
-      var x = pass[0];
-      g.fillStyle = pass[2];
-      for (var k = 0; k < text.length; k++) {
-        var rows = GLYPHS[text[k]];
-        for (var yy = 0; yy < 5; yy++) {
-          for (var xx = 0; xx < rows[yy].length; xx++) {
-            if (rows[yy][xx] === '#') g.fillRect(x + xx, pass[1] + yy, 1, 1);
-          }
-        }
-        x += rows[0].length + 1;
-      }
-    });
-    return c;
-  }
-
-  var logo = null;
-
-  // ------------------------------------------------------------------ DOM
-
-  var body = document.body;
-  var app = $('app');
-  var canvas = $('canvas');
-  var ctx = canvas.getContext('2d');
-  var kbd = $('kbd');
-
-  var dom = {
-    distance: $('distance-value'),
-    energyFrame: $('energy-frame'),
-    energyBar: $('energy-bar'),
-    startMsg: $('start-msg'),
-    textbox: $('textbox'),
-    line: $('line'),
-    next: $('next-line'),
-    resultTitle: $('result-title'),
-    resultDistance: $('result-distance'),
-    resultDetail: $('result-detail'),
-    storyList: $('story-list')
-  };
-
-  // Persistent nodes of the current line: [typed][cursor][rest]
-  var lineTyped = document.createElement('span');
-  var lineCursor = document.createElement('span');
-  var lineRest = document.createTextNode('');
-  lineTyped.className = 'correct';
-  lineCursor.className = 'cursor';
-  dom.line.appendChild(lineTyped);
-  dom.line.appendChild(lineCursor);
-  dom.line.appendChild(lineRest);
-
-  var isTouch = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-
-  // ------------------------------------------------------------------ layout
-
-  var view = {
-    vw: 0, vh: 0,
-    s: 1,            // CSS px per logical px of the track
-    sh: 0,           // track height in CSS px
-    W: 960,          // logical width of the track
-    dpr: 1,
-    offX: 300,       // where the player stands
-    chars: 40        // characters per typing line
-  };
-
-  var charRatio = 0.6;
-  var monoFont = 'monospace';
-
-  function measureCharRatio() {
-    monoFont = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'monospace';
-    var c = document.createElement('canvas').getContext('2d');
-    c.font = '100px ' + monoFont;
-    var w = c.measureText('MMMMMMMMMM').width / 1000;
-    if (w > 0.3 && w < 1) charRatio = w;
-    document.documentElement.style.setProperty('--cw', charRatio.toFixed(3));
-  }
-
-  function layout() {
-    var vv = window.visualViewport;
-    var vw = Math.round(vv ? vv.width : window.innerWidth) || window.innerWidth;
-    var vh = Math.round(vv ? vv.height : window.innerHeight) || window.innerHeight;
-    app.style.left = (vv ? vv.offsetLeft : 0) + 'px';
-    app.style.top = (vv ? vv.offsetTop : 0) + 'px';
-    app.style.width = vw + 'px';
-    app.style.height = vh + 'px';
-
-    // Typing text: as large as possible while 40 characters fit; on narrow screens keep at least 20px
-    // and use shorter lines instead.
-    var boxMax = Math.min(vw - 24, 1400);
-    var fit = function (f) { return Math.floor((boxMax - 1.4 * f - 2) / (charRatio * f)); };
-    var panelNeed = function (f) { return f * 3.7 + 26; };
-    var f = Math.round(clamp(vh * 0.045, 32, 44));
-    while (f > 20 && fit(f) < 40) f--;
-    var minScene = Math.min(110, vh * 0.4);
-    while (f > 13 && vh - panelNeed(f) < minScene) f--;
-    view.chars = clamp(fit(f), 12, 40);
-
-    var s = Math.min(vw / (vw < vh ? 420 : 540), (vh - panelNeed(f)) / SCENE_H, vh * 0.62 / SCENE_H);
-    s = Math.max(s, 0.12);
-    var sh = Math.round(SCENE_H * s);
-    s = sh / SCENE_H;
-
-    body.classList.toggle('narrow', vw < 560);
-
-    view.vw = vw;
-    view.vh = vh;
-    view.s = s;
-    view.sh = sh;
-    view.W = vw / s;
-    view.offX = Math.round(clamp(view.W * 0.3, 110, 300));
-    view.dpr = Math.min(window.devicePixelRatio || 1, 3);
-
-    var root = document.documentElement.style;
-    root.setProperty('--sh', sh + 'px');
-    root.setProperty('--f', f + 'px');
-    root.setProperty('--chars', view.chars);
-    root.setProperty('--hud', Math.round(clamp(sh * 0.052, 13, 28)) + 'px');
-
-    canvas.width = Math.max(1, Math.round(vw * view.dpr));
-    canvas.height = Math.max(1, Math.round(sh * view.dpr));
-
-    // "Type to start!" hovers above the player's head
-    var msgSize = parseFloat(getComputedStyle(dom.startMsg).fontSize) || 16;
-    dom.startMsg.style.left = ((view.offX + 50) * s) + 'px';
-    dom.startMsg.style.top = Math.round(168 * s - msgSize * 1.5) + 'px';
-    dom.startMsg.style.visibility = 168 * s - msgSize * 1.5 > 44 ? 'visible' : 'hidden';
-
-    if (current && current.relayout) current.relayout();
-    render();
-  }
-
-  // ------------------------------------------------------------------ shared scenery
-
-  function Scenery() {
-    this.clouds = [];
-    this.dust = [];
-    this.wind = [];
-    this.cloudT = 0;
-    this.groundX = 0;
-    // a few clouds already in the sky
-    for (var i = 0; i < 4; i++) this.addCloud(rnd() * view.W);
-  }
-
-  Scenery.prototype.addCloud = function (x) {
-    var dx = -(rnd() * 2 + 0.3);
-    this.clouds.push({ x: x, y: rnd() * 100 + 20, dx: dx });
-  };
-
-  Scenery.prototype.addDust = function () {
-    if (this.dust.length > 120) return;
-    var size = rnd() * 5;
-    this.dust.push({
-      x: view.offX + CHAR_W / 2 - 20,
-      y: GROUND_Y - 2,
-      dx: -rnd() - 1,
-      dy: -rnd() * 0.5,
-      size: size,
-      ttl: 100
-    });
-  };
-
-  Scenery.prototype.addWindBurst = function () {
-    for (var i = 0; i < 15; i++) this.wind.push({ delay: i * 12, age: 0, x: 0, y: 0, o: 0, placed: false });
-  };
-
-  Scenery.prototype.update = function (cloudSpeed) {
-    var i;
-    if (--this.cloudT <= 0) {
-      this.addCloud(view.W + 10);
-      this.cloudT = 120 + Math.floor(rnd() * 60);
-    }
-    for (i = this.clouds.length - 1; i >= 0; i--) {
-      var c = this.clouds[i];
-      c.x += c.dx * cloudSpeed;
-      if (c.x < -60) this.clouds.splice(i, 1);
-    }
-    for (i = this.dust.length - 1; i >= 0; i--) {
-      var d = this.dust[i];
-      d.x += d.dx;
-      d.y += d.dy;
-      if (--d.ttl <= 0) this.dust.splice(i, 1);
-    }
-    for (i = this.wind.length - 1; i >= 0; i--) {
-      var w = this.wind[i];
-      if (w.delay > 0) { w.delay--; continue; }
-      if (!w.placed) {
-        w.placed = true;
-        w.x = rnd() * view.W;
-        w.y = rnd() * 230 + 30;
-        w.o = rnd() * 0.4 + 0.2;
-      }
-      if (++w.age > 60) this.wind.splice(i, 1);
-    }
-  };
-
-  Scenery.prototype.renderBackground = function () {
-    ctx.fillStyle = '#5ebfff';
-    ctx.fillRect(0, 0, view.W + 2, GROUND_Y + 1);
-    ctx.fillStyle = '#936c3e';
-    ctx.fillRect(0, GROUND_Y + 20, view.W + 2, SCENE_H - GROUND_Y);
-    // grass and dirt strip, 64x54 tile
-    var gx = -(((this.groundX % 64) + 64) % 64);
-    for (var x = gx; x < view.W + 64; x += 64) ctx.drawImage(images.g, x, GROUND_Y, 64, 54);
-  };
-
-  Scenery.prototype.renderFront = function () {
-    var i;
-    for (i = 0; i < this.clouds.length; i++) {
-      var c = this.clouds[i];
-      ctx.globalAlpha = clamp(c.dx / -2, 0, 1);
-      ctx.drawImage(images.c, c.x, c.y, 52, 32);
-    }
-    for (i = 0; i < this.dust.length; i++) {
-      var d = this.dust[i];
-      ctx.globalAlpha = clamp(d.ttl / 80, 0, 1);
-      ctx.drawImage(images.d, d.x, d.y, d.size, d.size);
-    }
-    ctx.fillStyle = '#fff';
-    for (i = 0; i < this.wind.length; i++) {
-      var w = this.wind[i];
-      if (!w.placed) continue;
-      var t = clamp((w.age - 6) / 60, 0, 1);
-      ctx.globalAlpha = w.o;
-      ctx.fillRect(w.x - 1500 * t * t, w.y, 500, 6);
-    }
-    ctx.globalAlpha = 1;
-  };
-
-  // ------------------------------------------------------------------ scenes
-
-  var current = null;
-  var scenery = null;
-
-  function setScene(scene, data) {
-    if (current && current.exit) current.exit();
-    current = scene;
-    body.classList.remove('scene-title', 'scene-game', 'finished', 'kbd-off');
-    body.classList.add('scene-' + scene.name);
-    scene.enter(data);
-    render();
-  }
-
-  // ---- Title
-
-  var titleScene = {
-    name: 'title',
-    enter: function () {
-      this.anims = makeRunnerAnimations(20);
-      this.dustT = 0;
-      scenery = new Scenery();
-      blurKeyboard();
-    },
-    exit: function () {},
-    update: function () {
-      this.anims.run.update();
-      if (++this.dustT >= 3) { this.dustT = 0; scenery.addDust(); }
-      scenery.groundX += 4;
-      scenery.update(1);
-    },
-    render: function () {
-      scenery.renderBackground();
-      drawRunnerFrame(ctx, this.anims.run.frame(), view.offX, GROUND_Y - CHAR_H);
-      scenery.renderFront();
-      // logo: beside the runner if there is room, otherwise above it
-      if (!logo) logo = makePixelText('TYPING RACE', '#ffffff', '#0f89ff');
-      var u = 6;
-      var lw = logo.width * u;
-      var lh = logo.height * u;
-      var free = view.W - (view.offX + CHAR_W + 30);
-      var x;
-      var y;
-      if (free >= lw + 30) {
-        x = view.offX + CHAR_W + 30 + Math.min(40, (free - lw) / 2);
-        y = 140;
-      } else {
-        u = Math.min(6, (view.W - 30) / logo.width);
-        lw = logo.width * u;
-        lh = logo.height * u;
-        x = (view.W - lw) / 2;
-        y = Math.max(28, 120 - lh - 20);
-      }
-      ctx.drawImage(logo, x, y, lw, lh);
-    }
-  };
-
-  // ---- Story picker (an overlay above the title screen)
-
-  var picker = {
-    open: false,
-    selected: 0,
-    show: function () {
-      if (current !== titleScene) setScene(titleScene);
-      this.open = true;
-      body.classList.add('picker-open');
-      this.build();
-    },
-    hide: function () {
-      this.open = false;
-      body.classList.remove('picker-open');
-    },
-    build: function () {
-      var list = dom.storyList;
-      list.innerHTML = '';
-      STORIES.forEach(function (story, i) {
-        var li = document.createElement('li');
-        var name = document.createElement('span');
-        name.textContent = (i + 1) + '. ' + story.title;
-        var best = document.createElement('span');
-        best.className = 'best';
-        var recs = loadRecords(story.id);
-        best.textContent = recs.length ? 'Best ' + formatMeters(recs[0].d) : 'vs Bot';
-        li.appendChild(name);
-        li.appendChild(best);
-        li.addEventListener('click', function () { picker.start(i); });
-        li.addEventListener('pointermove', function (e) {
-          if (e.pointerType === 'mouse' && picker.selected !== i) { picker.selected = i; picker.mark(); }
-        });
-        list.appendChild(li);
-      });
-      this.mark();
-    },
-    mark: function () {
-      var items = dom.storyList.children;
-      for (var i = 0; i < items.length; i++) items[i].classList.toggle('s', i === this.selected);
-      var el = items[this.selected];
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
-    },
-    move: function (d) {
-      this.selected = (this.selected + d + STORIES.length) % STORIES.length;
-      this.mark();
-    },
-    start: function (i) {
-      this.selected = i;
-      this.hide();
-      startGame(STORIES[i]);
-    }
-  };
-
-  // ---- Race
-
-  var gameScene = {
-    name: 'game',
-
-    enter: function (story) {
-      var G = this;
-      G.story = story;
-      G.text = story.text;
-      G.cursor = 0;
-      G.lineStart = 0;
-      G.lineEnd = 0;
-      G.nextEnd = 0;
-      G.started = false;
-      G.finished = false;
-      G.done = false;
-      G.frame = 0;
-      G.startFrame = 0;
-      G.lastFrame = 0;
-      G.log = { d: 0, n: '', l: [] };
-      G.shownE = -1;
-
-      scenery = new Scenery();
-
-      G.player = new Runner(true);
-      G.player.onSkillStart = function () { scenery.addWindBurst(); };
-
-      // ghosts: the best saved runs, or the bot on the first run of a story
-      var records = loadRecords(story.id).slice(0, MAX_GHOSTS);
-      G.vsBot = records.length === 0;
-      if (G.vsBot) {
-        var bot = makeBotLog(G.text.length);
-        bot.d = simulateDistance(bot);
-        records = [bot];
-      }
-      G.records = records;
-      G.ghosts = records.map(function (rec, i) {
-        return {
-          runner: new Runner(true),
-          replay: new Replay(rec),
-          label: rec.isBot ? 'Bot' : '#' + (i + 1)
-        };
-      });
-
-      G.lineEnd = lineEndFrom(G.text, 0, view.chars);
-      G.nextEnd = lineEndFrom(G.text, G.lineEnd, view.chars);
-      G.renderText();
-      G.updateHud();
-
-      dom.startMsg.style.display = 'block';
-      focusKeyboard();
-      updateKeyboardHint();
-    },
-
-    exit: function () {
-      dom.startMsg.style.display = 'none';
-      blurKeyboard();
-    },
-
-    relayout: function () {
-      // re-flow the lines for the new width (keeps the line being typed if it is already started)
-      if (this.cursor === this.lineStart) this.lineEnd = lineEndFrom(this.text, this.lineStart, view.chars);
-      this.nextEnd = lineEndFrom(this.text, this.lineEnd, view.chars);
-      this.renderText();
-    },
-
-    renderText: function () {
-      var T = this.text;
-      lineTyped.textContent = T.slice(this.lineStart, this.cursor);
-      lineCursor.textContent = T.charAt(this.cursor);
-      lineRest.textContent = T.slice(this.cursor + 1, this.lineEnd);
-      dom.next.textContent = T.slice(this.lineEnd, this.nextEnd);
-    },
-
-    type: function (c) {
-      var G = this;
-      if (G.finished) return;
-      var expected = G.text.charAt(G.cursor);
-      var player = G.player;
-
-      if (c === expected) {
-        if (!G.started) {
-          G.started = true;
-          G.startFrame = G.frame;
-          G.lastFrame = G.frame;
-          dom.startMsg.style.display = 'none';
-        }
-
-        G.cursor++;
-        if (G.cursor >= G.lineEnd) {
-          G.lineStart = G.lineEnd;
-          G.lineEnd = G.nextEnd;
-          G.nextEnd = lineEndFrom(G.text, G.lineEnd, view.chars);
-        }
-
-        var bonus = player.correct();
-        G.log.l.push(G.frame - G.lastFrame, ACTION_CORRECT);
-        scenery.addDust();
-
-        G.renderText();
-        if (bonus) showPlus1();
-
-        if (G.cursor >= G.text.length) {
-          G.finished = true;
-          G.log.l.push(0, ACTION_FINISH);
-          blurKeyboard();
-          updateKeyboardHint();
-        }
-      } else {
-        if (G.started) {
-          if (player.typo()) dropEnergyBar();
-          G.log.l.push(G.frame - G.lastFrame, ACTION_INCORRECT);
-        }
-        flashCursor();
-      }
-
-      if (G.started) G.lastFrame = G.frame;
-    },
-
-    update: function () {
-      var G = this;
-      G.frame++;
-      var player = G.player;
-
-      if (G.started) {
-        var rel = G.frame - G.startFrame;
-        G.ghosts.forEach(function (g) {
-          g.replay.apply(g.runner, rel);
-          g.runner.dec();
-          g.runner.update();
-        });
-      }
-
-      player.dec();
-      player.update();
-
-      scenery.groundX = player.x;
-      scenery.update(player.mode === MODE_SKILL ? 3 : 1);
-
-      if (G.finished && !G.done && player.isStopped()) G.showResult();
-      G.updateHud();
-    },
-
-    updateHud: function () {
-      var p = this.player;
-      dom.distance.textContent = formatMeters(p.x / PX_PER_METER);
-      var e = Math.min(p.E, 100);
-      if (e !== this.shownE) {
-        this.shownE = e;
-        dom.energyBar.style.width = e + '%';
-      }
-    },
-
-    showResult: function () {
-      var G = this;
-      G.done = true;
-      var d = G.player.meters();
-      G.log.d = d;
-      G.log.n = new Date().toISOString().slice(0, 10);
-
-      var others = G.records.map(function (r) { return r.d; });
-      var best = Math.max.apply(null, others);
-      var place = 1 + others.filter(function (o) { return o > d; }).length;
-
-      saveRecord(G.story.id, G.log);
-
-      dom.resultDistance.textContent = formatMeters(d);
-      if (G.vsBot) {
-        dom.resultTitle.textContent = d > best ? 'You beat the Bot!' : 'The Bot wins!';
-        dom.resultDetail.textContent = 'Bot: ' + formatMeters(best) + '. Next time you race your own ghost.';
-      } else {
-        dom.resultTitle.textContent = d > best ? 'New Record!' : 'You ran';
-        dom.resultDetail.textContent = ordinal(place) + ' of ' + (others.length + 1) + ' · best before: ' + formatMeters(best);
-      }
-      body.classList.add('finished');
-    },
-
-    render: function () {
-      var G = this;
-      var player = G.player;
-      scenery.renderBackground();
-
-      // ghosts are drawn translucent behind the player
-      ctx.globalAlpha = 0.4;
-      G.ghosts.forEach(function (g) {
-        var x = g.runner.x - player.x + view.offX;
-        if (x > -CHAR_W && x < view.W) drawRunnerFrame(ctx, g.runner.anim.frame(), x, GROUND_Y - CHAR_H);
-      });
-      ctx.globalAlpha = 1;
-
-      drawRunnerFrame(ctx, player.anim.frame(), view.offX, GROUND_Y - CHAR_H);
-
-      if (G.started) {
-        // labels that would overlap (e.g. several ghosts off screen on the same side) are stacked
-        var labels = G.ghosts.map(function (g) {
-          var cx = g.runner.x - player.x + view.offX + CHAR_W / 2;
-          return { g: g, cx: cx, lx: clamp(cx, 60, view.W - 60), row: 0 };
-        }).sort(function (a, b) { return a.lx - b.lx; });
-        labels.forEach(function (l, i) {
-          if (i > 0 && l.lx - labels[i - 1].lx < 56) l.row = labels[i - 1].row + 1;
-          drawGhostLabel(l);
-        });
-      }
-
-      scenery.renderFront();
-    }
-  };
-
-  // Label ("Bot", "#1"...) with an arrow pointing at the ghost, kept on screen when the ghost is not.
-  function drawGhostLabel(l) {
-    var y = 130 - l.row * 26;
-    ctx.save();
-    ctx.font = 'bold 22px ' + monoFont;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#936c3e';
-    ctx.fillText(l.g.label, l.lx + 1, y + 1);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(l.g.label, l.lx, y);
-    if (l.row === 0) {
-      // arrow pivots under the label and points at the runner's head
-      var angle = clamp(Math.atan2(250 - 120, l.cx - l.lx) - Math.PI / 2, -1.4, 1.4);
-      ctx.translate(l.lx, 138);
-      ctx.rotate(angle);
-      ctx.drawImage(images.a, -7.5, 8, 15, 9);
-    }
-    ctx.restore();
-  }
-
-  function lineEndFrom(text, start, chars) {
-    if (start >= text.length) return text.length;
-    var end = start;
-    var i = start;
-    while (i < text.length) {
-      var sp = text.indexOf(' ', i);
-      var wordStop = sp === -1 ? text.length : sp;
-      var next = sp === -1 ? text.length : sp + 1;
-      if (wordStop - start > chars && end > start) break;
-      end = next;
-      i = next;
-      if (wordStop - start > chars) break;
-    }
-    return end;
-  }
-
-  // ------------------------------------------------------------------ little effects (DOM)
-
-  function flashCursor() {
-    lineCursor.classList.remove('w');
-    void lineCursor.offsetWidth; // restart the animation
-    lineCursor.classList.add('w');
-  }
-
-  function dropEnergyBar() {
-    var clone = document.createElement('div');
-    clone.className = 'energy-drop';
-    clone.style.width = dom.energyBar.style.width;
-    dom.energyFrame.appendChild(clone);
-    setTimeout(function () { if (clone.parentNode) clone.parentNode.removeChild(clone); }, 1100);
-  }
-
-  function showPlus1() {
-    var el = document.createElement('span');
-    el.className = 'plus1';
-    el.textContent = '+1';
-    var rect = lineCursor.getBoundingClientRect();
-    var box = dom.textbox.getBoundingClientRect();
-    el.style.left = Math.max(0, rect.left - box.left - 14) + 'px';
-    dom.textbox.appendChild(el);
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
-  }
-
-  // ------------------------------------------------------------------ keyboard / text input
-
-  function focusKeyboard() {
-    try { kbd.focus({ preventScroll: true }); } catch (e) { kbd.focus(); }
-  }
-
-  function blurKeyboard() {
-    kbd.value = '';
-    consumed = '';
-    if (document.activeElement === kbd) kbd.blur();
-  }
-
-  function wantsKeyboard() {
-    return current === gameScene && !gameScene.finished;
-  }
-
-  function updateKeyboardHint() {
-    body.classList.toggle('kbd-off', isTouch && wantsKeyboard() && document.activeElement !== kbd);
-  }
-
-  // Phone keyboards often report key "Unidentified" and send text through input events instead,
-  // so the hidden field is read as a stream: every new character appended to it is typed.
-  var consumed = '';
-  var composing = false;
-
-  function normalizeChar(c) {
-    if (c === '‘' || c === '’' || c === 'ʼ') return "'";
-    if (c === '“' || c === '”') return '"';
-    if (c === ' ') return ' ';
-    return c;
-  }
-
-  function typeChars(str) {
-    if (!wantsKeyboard()) return;
-    for (var i = 0; i < str.length; i++) gameScene.type(normalizeChar(str[i]));
-  }
-
-  kbd.addEventListener('input', function () {
-    var v = kbd.value;
-    if (v.length > consumed.length && v.slice(0, consumed.length) === consumed) {
-      typeChars(v.slice(consumed.length));
-    }
-    consumed = v;
-    if (!composing && (v.length > 40 || /\s$/.test(v))) {
-      kbd.value = '';
-      consumed = '';
-    }
-  });
-  kbd.addEventListener('compositionstart', function () { composing = true; });
-  kbd.addEventListener('compositionend', function () {
-    composing = false;
-    setTimeout(function () {
-      if (!composing) { kbd.value = ''; consumed = ''; }
-    }, 0);
-  });
-  kbd.addEventListener('focus', updateKeyboardHint);
-  kbd.addEventListener('blur', updateKeyboardHint);
-
-  document.addEventListener('keydown', function (e) {
-    var key = e.key;
-
-    if (picker.open) {
-      if (key === 'ArrowUp') { picker.move(-1); e.preventDefault(); }
-      else if (key === 'ArrowDown') { picker.move(1); e.preventDefault(); }
-      else if (key === 'Enter' || key === ' ') { picker.start(picker.selected); e.preventDefault(); }
-      else if (key === 'Escape') { picker.hide(); e.preventDefault(); }
-      return;
-    }
-
-    if (current === titleScene) {
-      if (key === ' ' || key === 'Enter') { e.preventDefault(); picker.show(); }
-      return;
-    }
-
-    if (current === gameScene) {
-      if (key === 'Escape') { e.preventDefault(); setScene(titleScene); return; }
-      if (gameScene.done) {
-        if (key === 'Enter') { e.preventDefault(); startGame(gameScene.story); }
+  ovPrimary.addEventListener('click', function () { if (overlayAction) overlayAction(); });
+  ovSecondary.addEventListener('click', openMenu);
+
+  /* ---------- countdown / start ---------- */
+  function countdown(ms, done) {
+    R.phase = 'count';
+    countdownEl.classList.remove('hidden');
+    var t0 = performance.now();
+    (function tick() {
+      if (!R || R.phase !== 'count') { countdownEl.classList.add('hidden'); return; }
+      var left = ms - (performance.now() - t0);
+      if (left <= 0) {
+        countdownEl.textContent = 'GO!';
+        sndCount(true);
+        setTimeout(function () { countdownEl.classList.add('hidden'); }, 450);
+        done();
         return;
       }
-      if (e.isComposing || key === 'Unidentified' || key === 'Process') return;
-      if (key.length === 1 && !e.metaKey && !(e.ctrlKey && !e.altKey)) {
-        e.preventDefault();
-        typeChars(key);
+      var n = Math.ceil(left / (ms / 3));
+      if (countdownEl.textContent !== String(n)) { countdownEl.textContent = n; sndCount(false); }
+      requestAnimationFrame(tick);
+    })();
+  }
+  function beginRun() {
+    R.phase = 'run';
+    R.startAt = performance.now();
+    R.pausedTotal = 0;
+    if (R.mode === 'cpu') {
+      R.bot = { chars: 0, nextAt: botInterval(0), phase: Math.random() * 6.28 };
+    }
+    typebox.value = '';
+    typebox.focus();
+  }
+  function botInterval(atMs) {
+    var drift = 1 + 0.12 * Math.sin(atMs / 7000 + (R.bot ? R.bot.phase : 0));
+    var base = 60000 / (BOT_WPM[level] * 5) / drift;
+    var iv = base * (0.55 + Math.random() * 0.9);
+    var ch = R.text[R.bot ? R.bot.chars : 0];
+    if (ch === ' ') iv += base * (0.6 + Math.random());       /* word-boundary pause */
+    if (Math.random() < BOT_STALL[level]) iv += 380 + Math.random() * 320; /* typo stall */
+    return iv;
+  }
+
+  /* ---------- typing ---------- */
+  function typeChar(ch) {
+    if (!R || paused || R.phase !== 'run' || !overlay.classList.contains('hidden')) return;
+    if (R.pos >= R.text.length) return;
+    R.keys++;
+    if (ch === R.text[R.pos]) {
+      R.pos++;
+      R.streak++;
+      if (R.streak > R.bestStreak) R.bestStreak = R.streak;
+      sndKey(R.streak);
+      if (R.streak % 25 === 0) {
+        R.stars++;
+        R.sprintUntil = performance.now() + 2500;
+        runnerYou.classList.add('sprint');
+        sndStar();
+        resultEl.textContent = '★ Sprint star! Streak ' + R.streak;
       }
+      var frac = R.pos / R.text.length;
+      var ms = frac >= 0.75 ? 3 : frac >= 0.5 ? 2 : frac >= 0.25 ? 1 : 0;
+      if (ms > R.milestone) {
+        R.milestone = ms;
+        if (!R.stars || R.streak % 25 !== 0) {
+          resultEl.textContent = ms === 2 ? 'Halfway there!' : ms === 3 ? 'Almost there!' : 'Good pace!';
+        }
+      }
+      markCurrent();
+      drawRunners();           /* own runner moves in the same frame */
+      updateHud();
+      if (R.pos >= R.text.length) finishMine();
+    } else {
+      R.errors++;
+      R.streak = 0;
+      sndErr();
+      var cur = R.spans[R.pos];
+      if (cur) {
+        cur.classList.add('err');
+        setTimeout(function () { cur.classList.remove('err'); }, 260);
+      }
+      if (!reduced) {
+        textEl.classList.remove('shake');
+        void textEl.offsetWidth;
+        textEl.classList.add('shake');
+      }
+      updateHud();
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (R && (R.phase === 'run' || R.phase === 'count')) { togglePause(); e.preventDefault(); }
+      return;
+    }
+    if (!R || R.phase !== 'run') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Backspace' || e.key === ' ') e.preventDefault();
+    if (e.key && e.key.length === 1) {
+      e.preventDefault();      /* also stops the input event: no double typing */
+      typeChar(e.key);
     }
   });
-
-  // ------------------------------------------------------------------ pointer / buttons
-
-  function isControl(el) {
-    return !!(el && el.closest && el.closest('button, li, #kbd'));
-  }
-
-  app.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-
-  // Title: tap or click anywhere opens the story picker
-  app.addEventListener('click', function (e) {
-    if (current === titleScene && !picker.open && !isControl(e.target)) picker.show();
+  typebox.addEventListener('input', function (e) {
+    /* mobile keyboards: keydown is Unidentified, the char arrives here */
+    var data = e.data;
+    typebox.value = '';
+    if (!data) return;
+    for (var i = 0; i < data.length; i++) typeChar(data[i]);
   });
+  typebox.addEventListener('paste', function (e) { e.preventDefault(); });
+  textEl.addEventListener('click', function () { typebox.focus(); });
 
-  // Race: tapping anywhere brings the (phone) keyboard back
-  app.addEventListener('pointerdown', function (e) {
-    if (!wantsKeyboard() || isControl(e.target)) return;
-    if (e.pointerType === 'mouse') e.preventDefault();
-    focusKeyboard();
-  });
-  app.addEventListener('touchend', function (e) {
-    if (!wantsKeyboard() || isControl(e.target)) return;
-    e.preventDefault();
-    focusKeyboard();
-  }, { passive: false });
-
-  $('start-btn').addEventListener('click', function () { picker.show(); });
-  $('picker-back').addEventListener('click', function () { picker.hide(); });
-  $('picker').addEventListener('click', function (e) { if (e.target === this) picker.hide(); });
-  $('menu-btn').addEventListener('click', function () { setScene(titleScene); });
-  $('again-btn').addEventListener('click', function () { startGame(gameScene.story); });
-  $('stories-btn').addEventListener('click', function () { picker.show(); });
-
-  function startGame(story) {
-    setScene(gameScene, story);
+  /* ---------- finishing ---------- */
+  function myStats() {
+    var ms = elapsed();
+    var wpm = wpmOf(R.text.length, ms);
+    var acc = accOf(R);
+    var score = Math.round((wpm * 10 * acc + R.stars * 25) * LEN_MULT[R.len]);
+    return { ms: ms, wpm: wpm, acc: acc, score: score, stars: R.stars, bestStreak: R.bestStreak };
+  }
+  function recordBest(st) {
+    if (!store.bestWpm || st.wpm > store.bestWpm) store.bestWpm = st.wpm;
+    if (!store.bestScore || st.score > store.bestScore) store.bestScore = st.score;
+    save();
+  }
+  function saveGhost(st) {
+    store.ghosts = store.ghosts || {};
+    var id = passageId(R.len, R.idx);
+    var old = store.ghosts[id];
+    if (!old || st.ms < old.time) {
+      store.ghosts[id] = { time: Math.round(st.ms), samples: R.mySamples };
+      save();
+      return true;
+    }
+    return false;
+  }
+  function finishMine() {
+    R.frozen = elapsed();
+    var st = myStats();
+    R.myFin = st;
+    recordBest(st);
+    if (R.mode === 'cpu') {
+      var botDone = R.bot.chars >= R.text.length;
+      var win = !botDone;
+      var newGhost = saveGhost(st);
+      if (win) { store.wins = (store.wins || 0) + 1; save(); }
+      R.phase = 'done';
+      sndEnd(win);
+      showOverlay('vs Computer · ' + LEVEL_NAMES[level] + ' · ' + LEN_NAMES[R.len],
+        win ? 'You win! 🏆' : 'The bot wins',
+        'You: ' + fmtTime(st.ms) + ' · ' + Math.round(st.wpm) + ' WPM · ' + Math.round(st.acc * 100) +
+        '% accuracy · best streak ' + st.bestStreak + (st.stars ? ' · ★' + st.stars : '') +
+        ' · score ' + st.score + '.' +
+        (win ? ' The bot was at ' + Math.round(R.bot.chars / R.text.length * 100) + '% of the text.'
+             : ' The bot finished first — clean typing beats fast typing.') +
+        (newGhost ? ' New ghost saved for this text!' : ''),
+        'Race again', function () { startCpu(R.idx); });
+    } else if (R.mode === 'duo') {
+      if (R.duoTurn === 1) {
+        R.p1 = { st: st, samples: R.mySamples };
+        R.phase = 'done';
+        sndEnd(true);
+        showOverlay('2 players · ' + LEN_NAMES[R.len], 'Player 1: ' + fmtTime(st.ms),
+          Math.round(st.wpm) + ' WPM · ' + Math.round(st.acc * 100) + '% accuracy · score ' + st.score +
+          '. Pass the device to Player 2 — same text, and Player 1 will replay on the rival lane.',
+          "Player 2 is ready", function () { startDuoTurn2(); });
+      } else {
+        var p1 = R.p1.st;
+        var winner = st.ms < p1.ms ? 2 : st.ms > p1.ms ? 1 : (st.acc > p1.acc ? 2 : st.acc < p1.acc ? 1 : 0);
+        R.phase = 'done';
+        sndEnd(winner === 2);
+        showOverlay('2 players · ' + LEN_NAMES[R.len],
+          winner === 0 ? "It's a tie!" : 'Player ' + winner + ' wins! 🏆',
+          'Player 1: ' + fmtTime(p1.ms) + ' · ' + Math.round(p1.wpm) + ' WPM · ' + Math.round(p1.acc * 100) + '%. ' +
+          'Player 2: ' + fmtTime(st.ms) + ' · ' + Math.round(st.wpm) + ' WPM · ' + Math.round(st.acc * 100) + '%.',
+          'Race again', function () { startDuo(); });
+      }
+    } else if (R.mode === 'online') {
+      R.phase = 'wait';
+      resultEl.textContent = 'Finished in ' + fmtTime(st.ms) + ' — waiting for your rival…';
+      if (net && !R.finSent) {
+        R.finSent = true;
+        net.event('fin', { t: Math.round(st.ms), acc: Math.round(st.acc * 1000), wpm: Math.round(st.wpm * 10), stars: st.stars });
+      }
+      if (room && room.isHost) hostMaybeResult();
+    }
+  }
+  function botFinished() {
+    if (!R || R.mode !== 'cpu' || R.phase !== 'run') return;
+    resultEl.textContent = 'The bot finished — keep typing for your time!';
+    sndEnd(false);
   }
 
-  // ------------------------------------------------------------------ main loop
-
-  function render() {
-    if (!current || !images.m) return;
-    var k = view.s * view.dpr;
-    ctx.setTransform(k, 0, 0, k, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    current.render();
+  /* ---------- modes ---------- */
+  function startCpu(avoidIdx) {
+    var idx = pickPassage(lenIdx, avoidIdx == null ? -1 : avoidIdx);
+    newRace('cpu', lenIdx, idx);
+    var ghost = store.ghosts && store.ghosts[passageId(lenIdx, idx)];
+    if (ghost && ghost.samples && ghost.samples.length > 2) {
+      R.ghostSamples = ghost.samples;
+      ghostEl.classList.remove('hidden');
+    }
+    showStage('vs Computer · ' + LEVEL_NAMES[level] + ' · ' + LEN_NAMES[lenIdx], 'You', 'Bot ' + LEVEL_NAMES[level]);
+    hintEl.textContent = R.ghostSamples
+      ? 'The pale runner is your best run on this text. Type the boxed letter!'
+      : 'Type the boxed letter. A typo breaks your streak — accuracy is speed.';
+    countdown(1950, beginRun);
+  }
+  function startDuo() {
+    var idx = pickPassage(lenIdx, -1);
+    newRace('duo', lenIdx, idx);
+    R.duoTurn = 1;
+    runnerRival.style.opacity = '.35';
+    showStage('2 players · ' + LEN_NAMES[lenIdx], 'Player 1', 'Player 2 waits');
+    hintEl.textContent = 'Player 1: type the boxed letter. Player 2 races the same text next.';
+    countdown(1950, beginRun);
+  }
+  function startDuoTurn2() {
+    var idx = R.idx, l = R.len, p1 = R.p1;
+    newRace('duo', l, idx);
+    R.duoTurn = 2;
+    R.p1 = p1;
+    R.ghostSamples = p1.samples;      /* replayed on the rival lane */
+    runnerRival.style.opacity = '1';
+    showStage('2 players · ' + LEN_NAMES[l], 'Player 2', 'Player 1 replay');
+    hintEl.textContent = 'Player 2: beat ' + fmtTime(p1.st.ms) + '! The rival lane replays Player 1.';
+    countdown(1950, beginRun);
   }
 
-  var last = 0;
-  var acc = 0;
+  /* ---------- pause ---------- */
+  var paused = false;
+  function togglePause() {
+    if (!R) return;
+    if (!overlay.classList.contains('hidden')) {
+      if (paused) resumeRace();
+      return;
+    }
+    if (R.mode === 'online') {
+      showOverlay('Online race', 'Paused view',
+        'The race keeps running online — your rival is still typing!',
+        'Back to the race', function () { overlay.classList.add('hidden'); typebox.focus(); });
+      return;
+    }
+    paused = true;
+    R.pauseStart = performance.now();
+    showOverlay('Paused', 'Take a breath',
+      'The clock and your rival are frozen. Resume when you are ready.',
+      'Resume', resumeRace);
+  }
+  function resumeRace() {
+    if (!paused) { overlay.classList.add('hidden'); return; }
+    paused = false;
+    if (R) R.pausedTotal += performance.now() - R.pauseStart;
+    overlay.classList.add('hidden');
+    typebox.focus();
+  }
+  $('btn-pause').addEventListener('click', togglePause);
 
+  /* ---------- online ---------- */
+  function leaveOnline() {
+    if (net) { try { net.destroy(); } catch (e) {} net = null; }
+    if (room) { try { room.leave(); } catch (e) {} room = null; }
+  }
+  function startOnline(r) {
+    room = r;
+    newRace('online', lenIdx, 0);
+    showStage('Online · ' + LEN_NAMES[lenIdx], 'You', 'Rival');
+    resultEl.textContent = 'Connected! Setting up the race…';
+    hintEl.textContent = 'Type the boxed letter. A typo breaks your streak.';
+    net = window.PewPlayNet.create(room, {
+      rate: 20, rateRelay: 10,
+      pingEl: pingEl,
+      getState: function () {
+        return R ? { c: R.pos, v: Math.round(myVelocity() * 10) / 10 } : { c: 0, v: 0 };
+      },
+      onState: function (p, age) {
+        if (!R || !p) return;
+        R.rivalChars = Math.max(R.rivalChars, p.c | 0);
+        R.rivalVel = p.v || 0;
+        R.rivalAge = age;
+        R.rivalAt = performance.now();
+        if (R.waitShown) { R.waitShown = false; overlay.classList.add('hidden'); typebox.focus(); }
+      },
+      onEvent: onNetEvent
+    });
+    net.probe('p0', function () { return [room && room.isHost ? R.pos : R.rivalShown, 0]; });
+    net.probe('p1', function () { return [room && room.isHost ? R.rivalShown : R.pos, 0]; });
+    net.probe('ball', function () { return [room && room.isHost ? R.pos : R.rivalShown, 0]; });
+    room.on('player-left', function () {
+      if (R && R.mode === 'online' && !R.resultShown) {
+        R.phase = 'done';
+        showOverlay('Online race', 'Your rival left', 'The match ended early. Head back and find a new rival!',
+          'Main menu', openMenu);
+      }
+    });
+    room.on('closed', function () {
+      if (R && R.mode === 'online' && !R.resultShown) {
+        R.phase = 'done';
+        showOverlay('Online race', 'Match closed', 'The host closed the match.',
+          'Main menu', openMenu);
+      }
+    });
+    if (room.isHost) {
+      setTimeout(function () { hostSetup(-1); }, 500);
+    }
+  }
+  function hostSetup(avoidIdx) {
+    if (!room || !room.isHost || !R) return;
+    var idx = pickPassage(lenIdx, avoidIdx);
+    R.againMe = R.againPeer = false;
+    R.ackSeen = false;
+    setupRaceOnline(lenIdx, idx);
+    net.event('setup', { len: lenIdx, idx: idx });
+    /* if the ack never comes, go anyway after 2.5 s */
+    setTimeout(function () { if (R && R.phase === 'count' && !R.goSent) hostGo(); }, 2500);
+  }
+  function setupRaceOnline(l, idx) {
+    var keepAgain = R && { me: R.againMe, peer: R.againPeer };
+    newRace('online', l, idx);
+    if (keepAgain) { R.againMe = keepAgain.me; R.againPeer = keepAgain.peer; }
+    R.goSent = false;
+    showStage('Online · ' + LEN_NAMES[l], 'You', 'Rival');
+    resultEl.textContent = 'Get ready…';
+    drawRunners();
+  }
+  function hostGo() {
+    if (!R || R.goSent) return;
+    R.goSent = true;
+    net.event('go', {});
+    countdown(3000, beginRun);
+  }
+  function onNetEvent(type, d, age) {
+    if (!R || R.mode !== 'online') return;
+    if (type === 'setup' && room && !room.isHost) {
+      setupRaceOnline(d.len | 0, d.idx | 0);
+      net.event('ack', {});
+    } else if (type === 'ack' && room && room.isHost) {
+      R.ackSeen = true;
+      hostGo();
+    } else if (type === 'go' && room && !room.isHost) {
+      /* start together: shrink my countdown by the message age */
+      countdown(Math.max(600, 3000 - age), beginRun);
+    } else if (type === 'fin') {
+      R.oppFin = d;
+      if (room && room.isHost) hostMaybeResult();
+      else if (R.phase === 'run') resultEl.textContent = 'Your rival finished — keep typing for your time!';
+    } else if (type === 'result') {
+      showOnlineResult(d);
+    } else if (type === 'again') {
+      R.againPeer = true;
+      if (room && room.isHost && R.againMe) hostSetup(R.idx);
+      else if (R.resultShown) resultEl.textContent = 'Your rival wants a rematch!';
+    }
+  }
+  function hostMaybeResult() {
+    if (!room || !room.isHost || !R || R.resultShown) return;
+    var mine = R.myFin ? { t: Math.round(R.myFin.ms), acc: Math.round(R.myFin.acc * 1000), wpm: Math.round(R.myFin.wpm * 10) } : null;
+    var opp = R.oppFin;
+    if (mine && opp) {
+      var win = mine.t < opp.t ? 0 : mine.t > opp.t ? 1 : (mine.acc > opp.acc ? 0 : mine.acc < opp.acc ? 1 : -1);
+      var res = { win: win, times: [mine.t, opp.t], accs: [mine.acc, opp.acc], wpms: [mine.wpm, opp.wpm] };
+      net.event('result', res);
+      showOnlineResult(res);
+    } else if ((mine || opp) && !R.graceTimer) {
+      /* first finisher waits up to 20 s for the other, then DNF */
+      R.graceTimer = setTimeout(function () {
+        if (!R || R.resultShown) return;
+        var m2 = R.myFin ? { t: Math.round(R.myFin.ms), acc: Math.round(R.myFin.acc * 1000), wpm: Math.round(R.myFin.wpm * 10) } : null;
+        var o2 = R.oppFin;
+        var res2 = {
+          win: m2 ? 0 : 1,
+          times: [m2 ? m2.t : -1, o2 ? o2.t : -1],
+          accs: [m2 ? m2.acc : 0, o2 ? o2.acc : 0],
+          wpms: [m2 ? m2.wpm : 0, o2 ? o2.wpm : 0]
+        };
+        net.event('result', res2);
+        showOnlineResult(res2);
+      }, 20000);
+    }
+  }
+  function showOnlineResult(res) {
+    if (!R || R.resultShown) return;
+    R.resultShown = true;
+    if (R.graceTimer) { clearTimeout(R.graceTimer); R.graceTimer = 0; }
+    var mySlot = room && room.isHost ? 0 : 1;
+    var win = res.win === mySlot, tie = res.win === -1;
+    if (R.phase === 'run') { R.frozen = elapsed(); }
+    R.phase = 'done';
+    if (win) { store.wins = (store.wins || 0) + 1; save(); }
+    sndEnd(win || tie);
+    function line(slot, label) {
+      return res.times[slot] < 0 ? label + ': did not finish'
+        : label + ': ' + fmtTime(res.times[slot]) + ' · ' + Math.round(res.wpms[slot] / 10) +
+          ' WPM · ' + Math.round(res.accs[slot] / 10) + '% accuracy';
+    }
+    showOverlay('Online · ' + LEN_NAMES[R.len],
+      tie ? "It's a tie!" : win ? 'You win! 🏆' : 'Your rival wins',
+      line(mySlot, 'You') + '. ' + line(1 - mySlot, 'Rival') + '.',
+      'Rematch', function () {
+        R.againMe = true;
+        ovPrimary.textContent = 'Waiting for rival…';
+        if (net) net.event('again', {});
+        if (room && room.isHost && R.againPeer) hostSetup(R.idx);
+      });
+  }
+  function myVelocity() {
+    if (!R || R.phase !== 'run') return 0;
+    var now = elapsed();
+    var w = R.velWindow;
+    while (w.length && now - w[0][0] > 2000) w.shift();
+    if (w.length < 2) return 0;
+    var dt = (now - w[0][0]) / 1000;
+    return dt > 0.2 ? (R.pos - w[0][1]) / dt : 0;
+  }
+
+  /* ---------- main loop ---------- */
+  var lastFrame = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!last) last = now;
-    var dt = now - last;
-    last = now;
-    if (dt > 250) dt = STEP; // tab was in the background: resume, don't fast-forward
-    acc += dt;
-    var n = 0;
-    while (acc >= STEP && n < 5) {
-      current.update();
-      acc -= STEP;
-      n++;
+    var dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    if (net && R && R.mode === 'online') net.frame(dt);
+    if (!R || paused) return;
+    if (R.sprintUntil && now > R.sprintUntil) { R.sprintUntil = 0; runnerYou.classList.remove('sprint'); }
+    if (R.phase !== 'run' && R.phase !== 'wait') return;
+    var ms = elapsed();
+
+    /* record my progress for ghost / duo replay */
+    if (R.phase === 'run' && ms - R.lastSample >= 200) {
+      R.lastSample = ms;
+      R.mySamples.push([Math.round(ms), R.pos]);
+      R.velWindow.push([ms, R.pos]);
     }
-    if (n === 5) acc = 0;
-    render();
+
+    if (R.mode === 'cpu' && R.bot && R.phase === 'run') {
+      while (R.bot.chars < R.text.length && ms >= R.bot.nextAt) {
+        R.bot.chars++;
+        R.bot.nextAt += botInterval(ms);
+        if (R.bot.chars >= R.text.length) botFinished();
+      }
+      R.rivalShown = R.bot.chars;
+    }
+    if (R.ghostSamples) {
+      var g = 0, s = R.ghostSamples;
+      for (var i = 0; i < s.length && s[i][0] <= ms; i++) g = s[i][1];
+      if (R.mode === 'duo') R.rivalShown = g; else R.ghostShown = g;
+    }
+    if (R.mode === 'online') {
+      /* rival extrapolated: last chars + velocity x age, capped at 100 ms */
+      var age = R.rivalAge + (R.rivalAt ? now - R.rivalAt : 0);
+      var shown = net ? net.extrapolate(R.rivalChars, R.rivalVel, age, 100) : R.rivalChars;
+      R.rivalShown = Math.max(R.rivalShown, Math.min(R.text.length, shown));
+      if (R.oppFin) R.rivalShown = R.text.length;
+      var silence = net ? net.silence() : 0;
+      if (silence > 15000 && !R.resultShown && R.phase !== 'done') {
+        R.phase = 'done';
+        showOverlay('Online race', 'Connection lost', 'No word from your rival for 15 seconds, so the match ended.',
+          'Main menu', openMenu);
+      } else if (silence > 4000 && !R.resultShown && !R.waitShown && R.phase === 'run') {
+        R.waitShown = true;
+        showOverlay('Online race', 'Waiting for your rival…',
+          'The connection went quiet. The race clock is still running.',
+          'Keep waiting', function () { R.waitShown = false; overlay.classList.add('hidden'); typebox.focus(); });
+      }
+    }
+    drawRunners();
+    updateHud();
   }
+  requestAnimationFrame(frame);
 
-  document.addEventListener('visibilitychange', function () {
-    // requestAnimationFrame stops while hidden, which pauses the race; just reset the clock
-    last = 0;
-    acc = 0;
-  });
-
-  var relayoutQueued = false;
-  function queueLayout() {
-    if (relayoutQueued) return;
-    relayoutQueued = true;
-    requestAnimationFrame(function () {
-      relayoutQueued = false;
-      layout();
+  /* ---------- start screen wiring ---------- */
+  function syncSegs() {
+    document.querySelectorAll('.seg-btn.lvl').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(+b.dataset.level === level));
+    });
+    document.querySelectorAll('.seg-btn.len').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(+b.dataset.len === lenIdx));
     });
   }
-
-  window.addEventListener('resize', queueLayout);
-  window.addEventListener('orientationchange', queueLayout);
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener('resize', queueLayout);
-    window.visualViewport.addEventListener('scroll', queueLayout);
+  document.querySelectorAll('.seg-btn.lvl').forEach(function (b) {
+    b.addEventListener('click', function () { level = +b.dataset.level; store.level = level; save(); syncSegs(); });
+  });
+  document.querySelectorAll('.seg-btn.len').forEach(function (b) {
+    b.addEventListener('click', function () { lenIdx = +b.dataset.len; store.len = lenIdx; save(); syncSegs(); });
+  });
+  $('btn-cpu').addEventListener('click', function () { startCpu(-1); });
+  $('btn-duo').addEventListener('click', startDuo);
+  $('btn-online').addEventListener('click', function () {
+    if (!window.PewPlayLobby) return;
+    window.PewPlayLobby.open({
+      game: 'typing-race', max: 2, title: 'Play online', gameTitle: 'Typing Race',
+      onReady: startOnline, onCancel: openMenu
+    });
+  });
+  var soundBtn = $('btn-sound');
+  function syncSound() {
+    soundBtn.setAttribute('aria-pressed', String(!muted));
+    soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
   }
-  // keep the page itself from scrolling when the phone keyboard opens
-  window.addEventListener('scroll', function () {
-    if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+  soundBtn.addEventListener('click', function () {
+    muted = !muted; store.muted = muted; save(); syncSound();
+    if (!muted) sndStar();
   });
 
-  measureCharRatio();
-  layout();
-  loadImages(['m', 'c', 'd', 'g', 'a']).then(function () {
-    setScene(titleScene);
-    layout();
-    requestAnimationFrame(frame);
+  var hiddenAt = 0;
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) hiddenAt = performance.now();
+    else if (hiddenAt && performance.now() - hiddenAt > 15000 && room) openMenu();
+    hiddenAt = 0;
   });
+  window.addEventListener('pagehide', function () { if (room) { try { room.leave(); } catch (e) {} } });
+  window.addEventListener('resize', drawRunners);
 
-  // small hook for automated screenshots/tests
-  window.typingRace = {
-    scene: function () { return current && current.name; },
-    game: gameScene,
-    picker: picker,
-    type: typeChars
-  };
+  syncSegs();
+  syncSound();
+  updateRecord();
 })();
