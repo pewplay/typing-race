@@ -1,1 +1,76 @@
-{"$schema":"https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json","about":"Typing Race turns typing practice into a footrace. Every correct letter moves your coral runner one step along the track, a typo breaks your streak, and every 25 clean letters in a row earn a sprint star. Nine original short stories wait in three lengths: Short, Classic, and Marathon, which pays one and a half times the score.\n\nRace the square bot at three speeds, from a gentle 20 words per minute to a fierce 55, and chase the pale ghost of your best run on the same text. Two players can share one keyboard, racing the same story in turn while the second player watches the first one's replay on the rival lane. Online, you race a friend live with a code or join a quick match: both runners move as you type, and the host calls the finish from both times.\n\nYour best speed, best score, wins, and ghosts are saved on your device. Accuracy beats raw speed here, so keep the streak alive and watch the stars pile up.","author":"PewPlay","category":"Educational","controls":[{"action":"Type the boxed letter","input":"Keyboard"},{"action":"Tap the text to open it and type","input":"Phone keyboard"},{"action":"Pause (offline modes)","input":"Esc / Pause button"}],"cover":"cover.png","description":"Type the story to sprint your runner past the bot, a friend, or an online rival in this free typing game in your browser.","faq":[{"answer":"Yes. It is completely free and runs in your browser with no download or sign-up.","question":"Is Typing Race free to play?"},{"answer":"Yes. Choose Online, create a match and share the six-character code with your friend, join with their code, or pick a quick match. You race the same text live, and the host picks the race length.","question":"Can I play online against a friend?"},{"answer":"Yes. In 2 players mode you share one keyboard: Player 1 races the text, then passes the device and Player 2 races the same text against Player 1's replay. The faster time wins.","question":"Can two people play on the same device?"},{"answer":"It replays your best run on that exact text, saved on your device, so you can see where you are gaining or losing ground against yourself.","question":"What is the pale ghost runner?"},{"answer":"Yes. Tap the text to bring up your on-screen keyboard and type. A physical keyboard is faster, and turning off autocorrect helps.","question":"Does it work on phones and tablets?"}],"howToPlay":"Pick a length and a mode, then type the boxed letter when the countdown ends. Correct letters move your runner; a typo does not move you and breaks your streak. Finish the whole text before your rival to win. Every 25-letter streak earns a sprint star and bonus points.","orientation":"any","playMode":"Both","screenshots":["screenshots/1.png","screenshots/2.png","screenshots/3.png"],"tags":["typing","keyboard","race","practice","multiplayer"],"tips":["Accuracy beats raw speed: a typo costs you the streak and the sprint star it was building.","Look one word ahead, not one letter: your fingers follow your eyes.","The bot pauses a little at spaces, so steady typing gains most between words.","Marathon pays 1.5 times the score, but one sloppy minute can sink the whole run."],"title":"Typing Race"}
+{
+  "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
+  "about": "Typing Race turns typing practice into a sunny footrace on a terracotta track. Every correct letter moves your coral runner one step along the lane, a typo breaks your streak, and every 25 clean letters in a row earn a sprint star. Your speed sits big at the top centre in words per minute, with accuracy, streak and a bar showing how much of the text is done. Nine original short stories wait in three lengths: Short, Classic, and Marathon, which pays one and a half times the score.\n\nRace the square teal bot at three speeds, from a gentle 20 words per minute to a fierce 55, and chase the pale ghost of your best run on the same text. Two players can share one keyboard, racing the same story in turn while the second player watches the first one's replay on the rival lane. Online, you race a friend live with a code or join a quick match: both runners move as you type, a small ping readout sits at the bottom left, and the host calls the finish from both times.\n\nYour best speed, best score, wins, and ghosts are saved on your device. On a phone, tap the story sheet to open the on-screen keyboard. The red button at the top right switches fullscreen on and off from inside the game, in the menu too. Accuracy beats raw speed here, so keep the streak alive and watch the stars pile up.",
+  "author": "PewPlay",
+  "category": "Educational",
+  "controls": [
+    {
+      "input": "Keyboard",
+      "action": "Type the boxed letter"
+    },
+    {
+      "input": "Phone keyboard",
+      "action": "Tap the text to open it and type"
+    },
+    {
+      "input": "Red button, top right",
+      "action": "Fullscreen on/off, also from the menu"
+    },
+    {
+      "input": "Esc / Pause button",
+      "action": "Pause (offline modes; in fullscreen, Esc leaves fullscreen)"
+    }
+  ],
+  "cover": "cover.png",
+  "description": "Type the story to sprint your coral runner down the track past the bot, a friend, or an online rival in this free typing game in your browser.",
+  "faq": [
+    {
+      "answer": "Yes. It is completely free and runs in your browser with no download or sign-up.",
+      "question": "Is Typing Race free to play?"
+    },
+    {
+      "answer": "Yes. Choose Online, create a match and share the six-character code with your friend, join with their code, or pick a quick match. You race the same text live, the host picks the race length, and a small ping readout at the bottom left shows your connection speed.",
+      "question": "Can I play online against a friend?"
+    },
+    {
+      "answer": "Yes. In 2 players mode you share one keyboard: Player 1 races the text, then passes the device and Player 2 races the same text against Player 1's replay. The faster time wins.",
+      "question": "Can two people play on the same device?"
+    },
+    {
+      "answer": "It replays your best run on that exact text, saved on your device, so you can see where you are gaining or losing ground against yourself.",
+      "question": "What is the pale ghost runner?"
+    },
+    {
+      "answer": "Yes. Tap the text to bring up your on-screen keyboard and type. A physical keyboard is faster, and turning off autocorrect helps.",
+      "question": "Does it work on phones and tablets?"
+    },
+    {
+      "question": "How do I use fullscreen?",
+      "answer": "Tap the red button at the top right: it works in the menu and during the race, and tapping it again (or pressing Esc) leaves fullscreen. On iPhone, where Safari does not offer element fullscreen, the button is hidden."
+    }
+  ],
+  "howToPlay": "Pick a length and a mode, then type the boxed letter when the countdown ends. Correct letters move your runner; a typo does not move you and breaks your streak. Finish the whole text before your rival to win. Every 25-letter streak earns a sprint star and bonus points. On a phone, tap the text to open the keyboard.",
+  "orientation": "any",
+  "playMode": "Both",
+  "screenshots": [
+    "screenshots/1.png",
+    "screenshots/2.png",
+    "screenshots/3.png"
+  ],
+  "tags": [
+    "typing",
+    "keyboard",
+    "race",
+    "practice",
+    "multiplayer"
+  ],
+  "tips": [
+    "Accuracy beats raw speed: a typo costs you the streak and the sprint star it was building.",
+    "Look one word ahead, not one letter: your fingers follow your eyes.",
+    "The bot pauses a little at spaces, so steady typing gains most between words.",
+    "Marathon pays 1.5 times the score, but one sloppy minute can sink the whole run.",
+    "Online, the small ping at the bottom left shows how fast your connection is.",
+    "On a phone, tap the red button top right for fullscreen; tap it again to come back out."
+  ],
+  "title": "Typing Race"
+}
