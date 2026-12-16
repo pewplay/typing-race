@@ -1,4 +1,9 @@
-/* Typing Race by PewPlay — original code, texts, art and sounds.
+/* Typing Race by PewPlay — sunny terracotta track on cream story paper:
+   mode panel top-left, big WPM scoreboard top-centre with progress bar,
+   red fullscreen + pause/sound top-right (fullscreen also in the menu),
+   mini ping bottom-left online only. No touch buttons: tap the text
+   to open the phone keyboard and type.
+   Original code, texts, art and sounds.
    Every correct letter moves your runner; finish the text first.
    vs Computer (bot + ghost of your best run), 2 players on one keyboard
    (same text in turn), Online live race with the common PewPlay lobby.
@@ -45,8 +50,9 @@
 
   /* ---------- dom ---------- */
   function $(id) { return document.getElementById(id); }
-  var hud = $('hud'), stage = $('stage'), startScr = $('start'), overlay = $('overlay');
-  var hudMode = $('hud-mode'), hudWpm = $('hud-wpm'), hudAcc = $('hud-acc'), hudStreak = $('hud-streak'), pingEl = $('ping');
+  var hud = $('hud-mode'), scoreEl = $('scoreboard'), stage = $('stage'), startScr = $('start'), overlay = $('overlay');
+  var hudMode = $('hud-mode-name'), hudSub = $('hud-mode-sub'), hudWpm = $('hud-wpm'), hudAcc = $('hud-acc'), hudStreak = $('hud-streak'), hudBar = $('hud-bar'), pingEl = $('ping');
+  var btnPause = $('btn-pause'), btnFs = $('btn-fullscreen');
   var textEl = $('text'), typebox = $('typebox'), resultEl = $('result'), hintEl = $('hint');
   var runnerYou = $('runner-you'), runnerRival = $('runner-rival'), ghostEl = $('ghost');
   var nameYou = $('name-you'), nameRival = $('name-rival'), countdownEl = $('countdown');
@@ -138,9 +144,10 @@
   function updateHud() {
     if (!R) return;
     var ms = elapsed();
-    hudWpm.textContent = Math.round(wpmOf(R.pos, ms)) + ' WPM';
-    hudAcc.textContent = Math.round(accOf(R) * 100) + '% accuracy';
-    hudStreak.textContent = 'Streak ' + R.streak + (R.stars ? ' · ★' + R.stars : '');
+    hudWpm.textContent = Math.round(wpmOf(R.pos, ms));
+    hudAcc.textContent = Math.round(accOf(R) * 100) + '% accuracy · ' + Math.round(R.pos / R.text.length * 100) + '% of text';
+    hudBar.style.width = (R.pos / R.text.length * 100) + '%';
+    hudStreak.textContent = 'Streak ' + R.streak + (R.stars ? ' · ★' + R.stars : ' · ★ every 25');
   }
 
   function newRace(mode, l, idx) {
@@ -167,7 +174,10 @@
     overlay.classList.add('hidden');
     stage.classList.remove('hidden');
     hud.classList.remove('hidden');
+    scoreEl.classList.remove('hidden');
+    btnPause.classList.remove('hidden');
     hudMode.textContent = modeLabel;
+    hudSub.textContent = R && R.mode === 'online' ? 'Live race · first to finish' : 'Type the boxed letter · ★ every 25';
     nameYou.textContent = youLabel;
     nameRival.textContent = rivalLabel;
     pingEl.classList.toggle('hidden', !(R && R.mode === 'online'));
@@ -178,6 +188,9 @@
     R = null;
     stage.classList.add('hidden');
     hud.classList.add('hidden');
+    scoreEl.classList.add('hidden');
+    btnPause.classList.add('hidden');
+    pingEl.classList.add('hidden');
     overlay.classList.add('hidden');
     startScr.classList.remove('hidden');
     updateRecord();
@@ -291,6 +304,7 @@
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
+      if (fsElement()) return; /* Esc exits fullscreen, no pause */
       if (R && (R.phase === 'run' || R.phase === 'count')) { togglePause(); e.preventDefault(); }
       return;
     }
@@ -669,6 +683,37 @@
     updateHud();
   }
   requestAnimationFrame(frame);
+
+
+  /* ---------- fullscreen: red button, also in the menu ---------- */
+  /* iPhone Safari has no element fullscreen: button hidden. If the
+     request is refused (iframe without allowfullscreen) it hides. */
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', function () { syncFs(); drawRunners(); });
+  document.addEventListener('webkitfullscreenchange', function () { syncFs(); drawRunners(); });
+  btnFs.addEventListener('click', function (e) {
+    e.currentTarget.blur();
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { btnFs.classList.add('hidden'); });
+    } catch (err) { btnFs.classList.add('hidden'); }
+    if (R && R.phase === 'run') setTimeout(function () { typebox.focus(); }, 60);
+  });
+  [btnFs, btnPause, $('btn-sound')].forEach(function (b) {
+    b.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+  });
 
   /* ---------- start screen wiring ---------- */
   function syncSegs() {
